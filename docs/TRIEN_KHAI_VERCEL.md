@@ -150,7 +150,7 @@ Không chạy `--kiem-tra-ghi` trừ khi bucket cho phép ghi/xóa.
 3. Chọn **Create / Browse Marketplace**.
 4. Chọn Neon Postgres.
 5. Chọn gói, region và database/project.
-6. Chọn project backend và môi trường Production.
+6. Chọn project Vercel đa dịch vụ và môi trường Production.
 
 Neon managed integration đã xác minh từ tài liệu ngày 7/12/2026 có thể tiêm:
 `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `PGHOST`, `PGHOST_UNPOOLED`,
@@ -314,83 +314,63 @@ git push origin main
 Người dùng tự thực hiện `git push`; agent không push.
 Nếu Windows hỏi xác thực, dùng GitHub browser sign-in hoặc credential manager.
 
-## J. Triển khai backend
+## J. Triển khai project Vercel đa dịch vụ
 
-1. Mở Vercel Dashboard.
-2. Chọn **Add New → Project**.
-3. Import repository GitHub.
-4. Đặt **Root Directory** là `backend`.
-5. Framework Preset: **Other**.
-6. Node.js Version: `22.x`.
-7. Build Command để mặc định theo `package.json`.
-8. Mở **Environment Variables**.
+1. Mở Vercel Dashboard → **Add New → Project** và import repository GitHub một lần.
+2. Giữ **Root Directory** ở thư mục gốc repository để Vercel đọc `vercel.json`.
+3. Cấu hình trong `vercel.json` tạo hai dịch vụ: `backend` (Express, thư mục
+   `backend`) và `frontend` (Vite, thư mục `frontend`); mỗi dịch vụ được build
+   độc lập.
+4. Giữ Node.js `22.x` và thiết lập biến môi trường Production cho các dịch vụ
+   tương ứng từ bảng phụ lục.
+5. Triển khai một lần từ project này; không tạo project backend/frontend riêng.
 
-Điền các biến backend Production từ bảng phụ lục.
-Đầu tiên triển khai với CORS có thể dùng origin frontend dự kiến.
-
-Sau deploy, ghi miền backend, ví dụ `https://motcua-api.vercel.app`.
-
-Mở lại backend:
-1. Settings → Environment Variables.
-2. Sửa `CORS_ORIGINS=https://<miền-frontend>`.
-3. Sửa `PUBLIC_DOMAIN=https://<miền-frontend>`.
-4. Chọn Redeploy.
-
-[ẢNH CẦN CHỤP: màn hình Root Directory backend và Environment Variables]
-
-Kiểm tra:
+Hai dịch vụ đều được công khai qua rewrite ở cấp project: `/api/*` đến `backend`,
+còn `/*` đến `frontend`. API giữ nguyên prefix `/api/v1`; kiểm tra:
 
 ```powershell
-curl.exe "https://<miền-backend>/api/v1/health"
+curl.exe "https://<miền-production>/api/v1/health"
 ```
 
-Phản hồi mong đợi có `db: true` hoặc `success: true`.
+Phản hồi mong đợi có `db: true` hoặc `success: true`. Trình duyệt gọi API cùng
+origin, vì vậy không cần binding giữa hai dịch vụ. Backend hiện chỉ gọi database,
+SMTP, storage và Gemini bên ngoài.
 
-## K. Triển khai frontend
+Ở môi trường local, chạy `vercel dev` từ thư mục gốc để khởi động và kiểm tra
+cả hai dịch vụ cùng router.
 
-1. Tạo project Vercel thứ hai từ cùng repository.
-2. Root Directory: `frontend`.
-3. Framework Preset: **Vite**.
-4. Build Command: `npm run build`.
-5. Output Directory: `dist`.
-6. Node.js Version: `22.x`.
+## K. Cấu hình frontend trong cùng project
 
 Biến frontend:
 
 ```text
 VITE_USE_MOCK=false
 VITE_REAL_SERVICES=auth,applications,approvals,otp,delegations,documents,templates,verify,notifications,audit,library,chat,requesttypes,workflows,admin,catalog
-VITE_API_URL=https://<miền-backend>/api/v1
+VITE_API_URL=/api/v1
 VITE_MAX_UPLOAD_MB=4
 ```
 
-Danh sách khớp nhóm trong `frontend/src/services/index.ts` và
+Danh sách đầy đủ khớp nhóm trong `frontend/src/services/index.ts` và
 `frontend/.env.example`: `auth`, `applications`, `approvals`, `otp`,
 `delegations`, `documents`, `templates`, `verify`, `notifications`, `audit`,
-`library`, `chat`, `requesttypes`, `workflows`, `admin`, `catalog`. Nếu thiếu
-một nhóm, nhóm đó tiếp tục dùng mock dù `VITE_USE_MOCK=false`.
+`library`, `chat`, `requesttypes`, `workflows`, `admin`, `catalog`. Nhóm chatbot
+được gọi là `chat`. Nếu thiếu một nhóm, riêng nhóm đó tiếp tục dùng mock dù
+`VITE_USE_MOCK=false`.
 
-[ẢNH CẦN CHỤP: màn hình Root Directory frontend và VITE_API_URL]
+Mọi đường dẫn ngoài `/api/*` đi đến SPA; deep link như `/dang-nhap` được fallback
+về `index.html`. Mỗi khi đổi biến `VITE_*`, phải Redeploy project.
 
-Mỗi khi đổi biến `VITE_*`, phải Redeploy.
-File [frontend/vercel.json](../frontend/vercel.json) cung cấp SPA rewrite và bảo mật cơ bản.
+## L. Cấu hình miền
 
-## L. Vòng phụ thuộc miền
-
-1. Tạo frontend; có thể ghi miền dự kiến.
-2. Tạo backend; ghi miền backend.
-3. Sửa `VITE_API_URL` frontend.
-4. Redeploy frontend.
-5. Ghi miền frontend.
-6. Sửa `CORS_ORIGINS` và `PUBLIC_DOMAIN` backend.
-7. Redeploy backend.
+Gán một domain cho project đa dịch vụ. Đặt `VITE_API_URL=/api/v1`; đặt
+`CORS_ORIGINS` và `PUBLIC_DOMAIN` của backend theo origin HTTPS đó, không có dấu
+`/` cuối. Sau khi đổi biến hoặc domain, Redeploy project.
 
 Ví dụ giả:
 
 ```text
-Backend:  https://motcua-api-gia.vercel.app
-Frontend: https://motcua-gia.vercel.app
-VITE_API_URL: https://motcua-api-gia.vercel.app/api/v1
+Project: https://motcua-gia.vercel.app
+VITE_API_URL: /api/v1
 CORS_ORIGINS: https://motcua-gia.vercel.app
 PUBLIC_DOMAIN: https://motcua-gia.vercel.app
 ```
@@ -448,7 +428,7 @@ npm run chatbot:ingest -- --no-embed
 3. Thêm bản ghi DNS A/CNAME theo hướng dẫn Vercel.
 4. Chờ DNS xác minh.
 5. Sửa `PUBLIC_DOMAIN`, `CORS_ORIGINS`, `VITE_API_URL`.
-6. Redeploy cả hai project.
+6. Redeploy project đa dịch vụ.
 
 [ẢNH CẦN CHỤP: màn hình Domains và bản ghi DNS]
 
@@ -458,16 +438,16 @@ Chạy:
 
 ```powershell
 .\scripts\kiem-tra-tu-xa.ps1 `
-  -Backend 'https://<miền-backend>' `
-  -Frontend 'https://<miền-frontend>'
+  -Backend 'https://<miền-production>' `
+  -Frontend 'https://<miền-production>'
 ```
 
 Với tài khoản demo và cron:
 
 ```powershell
 .\scripts\kiem-tra-tu-xa.ps1 `
-  -Backend 'https://<miền-backend>' `
-  -Frontend 'https://<miền-frontend>' `
+  -Backend 'https://<miền-production>' `
+  -Frontend 'https://<miền-production>' `
   -TaiKhoan '<ma-demo>' `
   -MatKhau '<mat-khau-demo>' `
   -CronSecret '<CRON_SECRET>'
@@ -554,15 +534,15 @@ Danh sách thử tay tối thiểu 15 bước:
 
 ### Bảng biến môi trường backend
 
-| Tên | Dự án | Production bắt buộc | Mặc định | Ví dụ giả | Cách lấy |
+| Tên | Dịch vụ | Production bắt buộc | Mặc định | Ví dụ giả | Cách lấy |
 |---|---|---|---|---|---|
 | NODE_ENV | backend | Có | none | production | Chọn cố định |
 | DATABASE_URL | backend | Có | none | PostgreSQL URL giả | Neon pooler |
 | JWT_SECRET | backend | Có >=48 | dev-only | chuỗi giả | script tạo khóa |
 | SIGNATURE_HMAC_SECRET | backend | Có >=48 | dev-only | chuỗi giả | script tạo khóa |
 | SIGNATURE_PROVIDER | backend | Không | INTERNAL_HMAC | INTERNAL_HMAC | Giữ mặc định |
-| CORS_ORIGINS | backend | Có | localhost | https://frontend-gia.vercel.app | Miền frontend |
-| PUBLIC_DOMAIN | backend | Có HTTPS | localhost | https://frontend-gia.vercel.app | Miền frontend |
+| CORS_ORIGINS | backend | Có | localhost | https://motcua-gia.vercel.app | Miền project |
+| PUBLIC_DOMAIN | backend | Có HTTPS | localhost | https://motcua-gia.vercel.app | Miền project |
 | STORAGE_DRIVER | backend | Có s3 | local | s3 | Chọn S3 |
 | S3_ENDPOINT | backend | Nếu s3 | none | R2 endpoint giả | R2 |
 | S3_REGION | backend | Nếu s3 | auto | auto | R2 dùng auto |
@@ -650,7 +630,7 @@ flowchart TD
 | SMTP | Giao thức backend dùng để gửi email OTP |
 | Cron | Lệnh chạy định kỳ |
 | Rewrite | Chuyển URL công khai tới hàm/tệp khác |
-| CORS | Quy tắc cho trình duyệt gọi frontend sang backend khác miền |
+| CORS | Quy tắc cho request cross-origin; frontend production gọi API cùng origin |
 
 ### Danh sách tài liệu chính thức
 

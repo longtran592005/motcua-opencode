@@ -45,37 +45,32 @@ Tạo bucket S3/R2 mới, khóa truy cập chỉ cho bucket đó. Ghi lại tên
 
 Tệp luôn tải qua liên kết ký 5 phút của ứng dụng.
 
-## 4. Triển khai backend
+## 4. Triển khai project Vercel đa dịch vụ
 
-1. Vercel → Add New → Project → Import repository.
-2. Root Directory: `backend`.
-3. Framework Preset: Other.
-4. Điền biến backend trong `.env.example`.
-5. Chỉ thêm chuỗi pooler vào `DATABASE_URL`.
-6. Tạo deployment.
-7. Ghi miền backend.
+1. Vercel → Add New → Project → Import repository một lần.
+2. Giữ Root Directory tại thư mục gốc để dùng `vercel.json`.
+3. File này khai báo dịch vụ `backend` (Express, `backend`) và `frontend`
+   (Vite, `frontend`).
+4. Điền biến backend/frontend từ `.env.example` vào môi trường Production của
+   project; chỉ dùng chuỗi pooler cho `DATABASE_URL`.
+5. Gán một domain cho project. Rewrite công khai `/api/*` đến backend và `/*`
+   đến frontend; API giữ prefix `/api/v1`.
+6. Đặt các biến frontend (nhóm chatbot là `chat`; nếu thiếu nhóm nào, nhóm đó
+   tiếp tục chạy mock dù `VITE_USE_MOCK=false`):
 
-## 5. Triển khai frontend
+   ```text
+   VITE_USE_MOCK=false
+   VITE_REAL_SERVICES=auth,applications,approvals,otp,delegations,documents,templates,verify,notifications,audit,library,chat,requesttypes,workflows,admin,catalog
+   VITE_API_URL=/api/v1
+   VITE_MAX_UPLOAD_MB=4
+   ```
+7. Đặt `CORS_ORIGINS` và `PUBLIC_DOMAIN` theo origin của domain này,
+   `STORAGE_DRIVER=s3`, `MAX_UPLOAD_MB=4`, `CRON_SECRET=<chuỗi ngẫu nhiên>` và
+   `NODE_ENV=production`; Redeploy project sau khi đổi biến.
 
-1. Tạo project thứ hai từ cùng repository.
-2. Root Directory: `frontend`.
-3. Framework: Vite.
-4. Build: `npm run build`; Output: `dist`.
-5. Đặt `VITE_USE_MOCK=false`, `VITE_API_URL=https://<miền-backend>/api/v1`,
-   `VITE_MAX_UPLOAD_MB=4`.
-
-## 6. Hoàn tất CORS
-
-Quay lại project backend, đặt:
-
-- `CORS_ORIGINS=https://<miền-frontend>`
-- `PUBLIC_DOMAIN=https://<miền-frontend>`
-- `STORAGE_DRIVER=s3`
-- `MAX_UPLOAD_MB=4`
-- `CRON_SECRET=<chuỗi ngẫu nhiên>`
-- `NODE_ENV=production`
-
-Redeploy backend.
+Không cần service binding: frontend gọi API công khai cùng origin, backend hiện
+chỉ gọi database, SMTP, storage và Gemini bên ngoài. Chạy `vercel dev` từ thư
+mục gốc để kiểm tra các dịch vụ cùng router.
 
 ## 7. Nạp dữ liệu
 
@@ -108,7 +103,7 @@ npm run chatbot:ingest -- --no-embed
 6. Gọi chatbot.
 7. Tải biểu mẫu thư viện.
 8. Gọi cron bằng secret.
-9. Kiểm tra CORS từ frontend.
+9. Kiểm tra frontend gọi API cùng origin.
 10. Kiểm tra giới hạn 4MB.
 
 ## 9. Bảng lỗi thường gặp
