@@ -2,7 +2,7 @@ import { ApiError, type ErrorCode } from '@/types'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api').replace(
+export const API_URL = (import.meta.env.VITE_API_URL ?? '/api/v1').replace(
   /\/$/,
   '',
 )

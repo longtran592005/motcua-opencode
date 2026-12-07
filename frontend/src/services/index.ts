@@ -18,7 +18,7 @@ import { httpServices } from './http'
 /** Bật/tắt dữ liệu giả lập. Mặc định `true` khi chưa cấu hình. */
 export const USE_MOCK = (import.meta.env.VITE_USE_MOCK ?? 'true') !== 'false'
 
-export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api'
+export const API_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
 
 const realServiceGroups = new Set(
   (import.meta.env.VITE_REAL_SERVICES ?? '')
