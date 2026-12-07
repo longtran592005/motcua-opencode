@@ -5,10 +5,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
-      "includeFiles": [
-        "assets/**",
-        "node_modules/pdfkit/js/data/**"
-      ]
+      "includeFiles": "{assets/**,node_modules/pdfkit/js/data/**}"
     }
   },
   "crons": [
