@@ -20,6 +20,11 @@ import { fileURLToPath } from 'node:url'
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { contentHash, getSignatureProvider, payloadHash } from '../src/lib/signature'
+import {
+  getNonDemoUsersError,
+  getRemoteSeedConfirmationError,
+  getSeedTargetHost,
+} from './seed-safety'
 
 const prisma = new PrismaClient()
 const here = dirname(fileURLToPath(import.meta.url))
@@ -208,6 +213,29 @@ const TABLES = [
 ]
 
 async function main() {
+  const host = getSeedTargetHost(process.env.DATABASE_URL)
+  const confirmationError = getRemoteSeedConfirmationError(host, process.argv.slice(2))
+  if (confirmationError) {
+    throw new Error(confirmationError)
+  }
+
+  const existingRowCounts = await prisma.$queryRawUnsafe<
+    Array<{ table_name: string; count: string }>
+  >(
+    DEMO_TABLES.map(
+      (table) => `SELECT '${table}' AS table_name, count(*)::text AS count FROM "${table}"`,
+    ).join(' UNION ALL '),
+  )
+  const realUsers = await prisma.user.count({ where: { isDemo: false } })
+  const totalRecords = existingRowCounts.reduce((total, row) => total + Number(row.count), 0)
+  process.stdout.write(
+    `Seed target host: ${host}; existing records in seed tables: ${totalRecords}; ` +
+      `users: ${existingRowCounts.find((row) => row.table_name === 'users')?.count ?? 0}; ` +
+      `non-demo users: ${realUsers}.\n`,
+  )
+  const nonDemoUsersError = getNonDemoUsersError(realUsers)
+  if (nonDemoUsersError) throw new Error(nonDemoUsersError)
+
   await prisma.$executeRawUnsafe("SET session_replication_role = 'replica'")
   await prisma.$executeRawUnsafe(
     `TRUNCATE TABLE ${TABLES.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE`,
