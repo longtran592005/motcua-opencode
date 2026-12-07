@@ -311,8 +311,9 @@ git remote add origin https://github.com/<tài-khoản>/<tên-repo>.git
 git push origin main
 ```
 
-Người dùng tự thực hiện `git push`; agent không push.
-Nếu Windows hỏi xác thực, dùng GitHub browser sign-in hoặc credential manager.
+Chỉ push sau khi rà soát `git status` và chắc chắn không có `.env`, khóa hoặc dump
+trong thay đổi. Nếu Windows hỏi xác thực, dùng GitHub browser sign-in hoặc
+credential manager.
 
 ## J. Triển khai project Vercel đa dịch vụ
 
