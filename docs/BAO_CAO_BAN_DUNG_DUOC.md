@@ -64,4 +64,6 @@ PDF smoke gần nhất:
 - Không tạo migration mới vì `pdf_storage_key` đã tồn tại.
 - Chưa giải mã trực tiếp QR từ XObject; đã kiểm tra image và dựng lại QR theo đúng token.
 
-Quay lại mốc: `git checkout backup-truoc-ban-dung-duoc`, khôi phục bằng `pg_restore -d motcua backend/backups/motcua_dev_verification.dump`.
+Quay lại mốc: `git checkout backup-truoc-ban-dung-duoc`. Khôi phục trên PowerShell bằng URL libpq:
+`$libpqUrl = & .\scripts\chuoi-ket-noi-libpq.ps1 -Url $env:DATABASE_URL -ChoPhepHienMatKhau`;
+`pg_restore -d "$libpqUrl" .\backend\backups\motcua_dev_verification.dump`.

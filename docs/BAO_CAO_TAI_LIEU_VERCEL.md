@@ -5,11 +5,12 @@
 | Mục | Kết quả |
 |---|---|
 | Nhánh | `main` |
-| Tag backup | `backup-truoc-tai-lieu-vercel` |
-| Node | `v24.15.0` — không tự cài Node 22 |
+| Tag backup hiện tại | `backup-truoc-sua-lech-migration` |
+| Node | `v24.15.0` (`C:\Program Files\nodejs\node.exe`) — không tự cài Node 22 |
 | npm | `11.12.1` |
-| Docker | PASS: Docker Desktop daemon hoạt động |
-| `postgres_test` | PASS: `docker compose up -d postgres_test` đã chạy và health; đã dừng sau kiểm tra |
+| Docker | PASS: Docker Desktop `29.9.2`, daemon hoạt động |
+| Git | Ban đầu nhánh `main`, worktree sạch; hiện chỉ có các tệp được liệt kê bên dưới |
+| `postgres_test` | PASS: container `motcua-postgres-test` healthy; dùng riêng các DB tạm có tên `motcua_test_*` |
 | Vercel CLI | PASS phát hiện CLI `68.6.0`; `whoami` báo Logged out |
 | `vercel build` | CHƯA CHẠY: chưa đăng nhập |
 
@@ -31,11 +32,43 @@
 | Nhóm | Trước/sau | Kết quả |
 |---|---|---|
 | Test Vercel mới | 9 ca | PASS 9/9 |
-| Test DB tổng | 59 ca | 58 PASS, 1 FAIL |
-| Migration zero drift | 1 ca | FAIL có diff schema/migration |
+| Test DB tổng | 59 ca | PASS 59/59 trên `motcua_test_shadow` |
+| Seed safety | 4 ca | PASS: thiếu cờ, host sai, người dùng thật, host hợp lệ; test CSDL thật dùng DB tạm |
+| Migration zero drift | 1 ca | PASS: `No difference detected` |
 
-Migration diff tìm thấy thay đổi drift ở nhóm chatbot (table/index/foreign-key), không sửa migration cũ.
-Đây là rủi ro tồn tại cần người vận hành xem `prisma migrate diff/status` trước migration production.
+### Sửa lệch migration chatbot
+
+Không sửa migration đã tồn tại. Sửa schema để khớp tên/type/default/index/FK thực tế;
+khai báo `chat_handoff_code_year`; thêm migration
+`20261207090000_dong_bo_schema_chatbot` chỉ tạo FK nullable
+`chat_handoffs_answered_by_fk` với `NOT VALID`. Dữ liệu cũ không bị quét hoặc xóa;
+PostgreSQL vẫn kiểm tra constraint với các ghi mới.
+
+| Chênh lệch trước sửa | Cách xử lý |
+|---|---|
+| Sai tên unique/index/FK chatbot | Map tên trong schema theo tên trong migration |
+| Migration dùng `varchar`, Prisma mặc định `text` | Khai báo đúng `@db.VarChar(...)` |
+| `updated_at` có default ở migration | Thêm `@default(now())` trong schema |
+| Index `knowledge_documents_deleted_at_idx` có trong DB, thiếu trong schema | Khai báo index trong schema |
+| Bảng `chat_handoff_code_year` có trong migration, thiếu model | Thêm model ánh xạ, không đổi DB |
+| `answered_by` có relation trong schema, thiếu FK ở migration | Migration mới additive, nullable và `NOT VALID` |
+
+**CHƯA LÀM + lý do:** Không đưa toàn bộ SQL drift ban đầu vào báo cáo. Hai lần
+tạo bản sao baseline tạm thất bại (lần 1 thiếu `migration_lock.toml`, lần 2
+PowerShell làm hỏng UTF-8 khi xuất schema); theo giới hạn hai lần thử, không chạy
+lần thứ ba. Phân loại drift dựa trên nội dung diff đã quan sát; diff sau sửa trả
+`No difference detected`.
+
+Kiểm chứng migration:
+
+- Fresh `motcua_test_shadow`: `migrate deploy` áp đủ 11 migration.
+- Seed trên DB tạm: 35 users và 77 tài liệu thư viện; `chatbot:ingest --no-embed`
+  nạp 77 tài liệu, tạo 345 chunks, không gọi Gemini.
+- Mô phỏng nâng cấp từ lịch sử tới `20261105120000`: seed tạo dữ liệu, thêm handoff
+  thử trước migration mới; sau deploy, số dòng `users:documents:chunks:handoffs`
+  giữ nguyên `35:0:0:1`, FK mới tồn tại và `convalidated=false` như thiết kế.
+- `motcua_test` hiện có và CSDL dev không được dùng làm shadow; dev chưa được chạm.
+- Các test/build trên đây chạy Node `v24.15.0`; cần chạy lại trên Node 22.
 
 ## Phá thử
 
@@ -80,9 +113,20 @@ Mọi thay đổi phá thử đã hoàn nguyên.
 - `docs/TRIEN_KHAI_VERCEL_BAN_NGAN.md`
 - `docs/QUYET_DINH.md`
 - `docs/CHAY_THU.md`
+- `docs/CHATBOT_HUONG_DAN.md`
+- `docs/QUY_TRINH_VAN_HANH.md`
+- `docs/THONG_TIN_BAO_CAO.md`
+- `docs/BAO_CAO_BAN_DUNG_DUOC.md`
 - `backend/src/app.ts`
+- `backend/prisma/schema.prisma`
+- `backend/prisma/migrations/20261207090000_dong_bo_schema_chatbot/migration.sql`
+- `backend/prisma/seed.ts`
+- `backend/prisma/seed-safety.ts`
+- `backend/tests/vercel/seed-safety.test.ts`
+- `scripts/chuoi-ket-noi-libpq.ps1`
+- `frontend/.env.example`
 
-Không sửa `frontend/src`, không sửa migration cũ.
+Không sửa `frontend/src`, không sửa hoặc xóa migration cũ, không áp migration lên dev.
 
 ## Quyết định tự chọn
 
@@ -94,6 +138,8 @@ Không sửa `frontend/src`, không sửa migration cũ.
 
 ## CHƯA LÀM
 
+- Chạy lại tests trên Node 22.
+- Áp migration lên CSDL dev của người dùng (chưa thực hiện; người dùng tự làm).
 - Đăng nhập Vercel/Neon/R2/Brevo/Gemini.
 - Push GitHub.
 - Deploy production.

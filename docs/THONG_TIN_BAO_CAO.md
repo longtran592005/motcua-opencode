@@ -708,8 +708,16 @@ Hệ thống tích hợp công cụ tự động `scripts/check-integrity.ts` ki
   - PostgreSQL Test DB: `localhost:5434` (dành riêng cho chạy Vitest tự động)
 
 ### 10.2. Sao lưu và Khôi phục CSDL (Backup & Restore)
-- **Lệnh sao lưu:** `docker exec motcua-postgres pg_dump -U motcua -F c motcua > backend/backups/ten_file.dump`
-- **Lệnh phục hồi:** `docker exec -i motcua-postgres pg_restore -U motcua -d motcua --clean < backend/backups/ten_file.dump`
+- Dùng URL libpq chuyển từ `DATABASE_URL` Prisma; `schema=`, `pgbouncer=` và
+  `connection_limit=` không phải tham số libpq:
+  ```powershell
+  $repo = (git rev-parse --show-toplevel).Trim()
+  $libpqUrl = & "$repo\scripts\chuoi-ket-noi-libpq.ps1" -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+  psql "$libpqUrl" -c "SELECT 1"
+  pg_dump -Fc "$libpqUrl" -f "$repo\backend\backups\ten_file.dump"
+  pg_restore --clean --if-exists -d "$libpqUrl" "$repo\backend\backups\ten_file.dump"
+  ```
+- Bỏ `-ChoPhepHienMatKhau` khi chỉ muốn xem URL đã lọc và che password.
 - **Danh sách 5 bản sao lưu chuẩn có sẵn trong `backend/backups/`:**
   1. `backup-truoc-chatbot.dump` (196.001 bytes)
   2. `dev_buoc1.dump` (174.793 bytes)

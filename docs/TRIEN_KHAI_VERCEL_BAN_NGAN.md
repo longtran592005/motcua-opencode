@@ -14,13 +14,25 @@ Tài liệu dành cho người vận hành không chuyên kỹ thuật. Agent kh
 1. Tạo database Neon mới.
 2. Lưu hai chuỗi: trực tiếp cho máy người dùng, pooler cho Vercel.
 3. Chuỗi pooler thêm `?sslmode=require&pgbouncer=true&connection_limit=1`.
-4. Sao lưu CSDL trước khi migration:
-   `pg_dump "<DATABASE_URL_DIRECT>" > motcua-before-migrate.sql`
+4. Sao lưu CSDL trước khi migration bằng URL libpq đã lọc từ URL Prisma:
+
+   ```powershell
+   $env:DATABASE_URL='postgresql://USER:PASSWORD@DIRECT_HOST/motcua?sslmode=require&schema=public'
+   $libpqUrl = & .\scripts\chuoi-ket-noi-libpq.ps1 -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+   psql "$libpqUrl" -c "SELECT 1"
+   pg_dump -Fc "$libpqUrl" -f .\motcua-before-migrate.dump
+   ```
+
 5. Chạy:
-   `cd backend`
-   `npm ci`
-   `npx prisma generate`
-   `npx prisma migrate deploy`
+   ```powershell
+   Set-Location .\backend
+   npm ci
+   npx prisma generate
+   npx prisma migrate deploy
+   ```
+
+   `schema=`, `pgbouncer=` và `connection_limit=` là tham số Prisma, không phải
+   tham số libpq; helper loại chúng khỏi URL trước khi dùng `pg_dump`/`psql`.
 
 Không chạy migration trong lúc build Vercel.
 
@@ -67,14 +79,24 @@ Redeploy backend.
 
 ## 7. Nạp dữ liệu
 
-Nạp dữ liệu demo chỉ bằng lệnh có xác nhận cục bộ; dữ liệu demo chỉ dùng cho trình diễn:
+Nạp dữ liệu demo chỉ trên CSDL mới, dành riêng cho trình diễn. Trên PowerShell,
+seed từ xa yêu cầu host khớp URL, từ chối CSDL có người dùng thật và không chạy
+khi `NODE_ENV=production`:
 
-`cd backend`
-`DATABASE_URL="<chuỗi-trực-tiếp>" npm run seed -- --xac-nhan-tu-xa=<host-CSDL>`
+```powershell
+$env:DATABASE_URL='postgresql://USER:PASSWORD@DIRECT_HOST/motcua-demo-db?sslmode=require&schema=public'
+$env:NODE_ENV='development'
+Set-Location .\backend
+npm run seed -- --xac-nhan-tu-xa=DIRECT_HOST
+```
 
 Nạp tri thức:
 
-`DATABASE_URL="<chuỗi-trực-tiếp>" npm run chatbot:ingest`
+```powershell
+npm run chatbot:ingest -- --no-embed
+```
+
+`--no-embed` chạy chế độ từ khóa, không gọi API Gemini.
 
 ## 8. Kiểm tra sau triển khai
 

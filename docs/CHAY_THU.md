@@ -17,7 +17,7 @@ Script chỉ seed khi bảng `users` còn rỗng. SMTP OTP có thể bật bằn
 `MAIL_FROM` trong `backend/.env`.
 
 Mặc định frontend dùng mock. Để bật từng nhóm service thật, đặt
-`VITE_USE_MOCK=false` và `VITE_REAL_SERVICES=auth,applications,approvals,otp,verify,documents,notifications`.
+`VITE_USE_MOCK=false` và `VITE_REAL_SERVICES=auth,applications,approvals,otp,delegations,documents,templates,verify,notifications,audit,library,chat,requesttypes,workflows,admin,catalog`.
 
 ## Luồng duyệt của từng loại đơn (dữ liệu seed)
 
@@ -71,6 +71,7 @@ LEFT JOIN users u_tk ON u_tk.id = f.truong_khoa_id;
 ## Quay lại mốc cũ
 
 ```powershell
-git checkout backup-truoc-ban-dung-duoc
-pg_restore -d motcua backend/backups/dev_buoc1.dump
+$env:DATABASE_URL='postgresql://motcua:motcua@localhost:5433/motcua?schema=public'
+$libpqUrl = & .\scripts\chuoi-ket-noi-libpq.ps1 -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+pg_restore -d "$libpqUrl" .\backend\backups\dev_buoc1.dump
 ```

@@ -179,7 +179,19 @@ Chuỗi runtime trên Vercel cần pooler. Nếu không có tham số, thêm:
 ?sslmode=require&pgbouncer=true&connection_limit=1
 ```
 
-Migration dùng chuỗi direct, không pooler.
+Ví dụ hai dạng URL:
+
+```text
+Prisma runtime: postgresql://USER:PASSWORD@pooler.example.invalid/motcua?sslmode=require&pgbouncer=true&connection_limit=1&schema=public
+libpq/pg_dump:   postgresql://USER:PASSWORD@pooler.example.invalid/motcua?sslmode=require
+```
+
+`schema`, `pgbouncer` và `connection_limit` là tham số Prisma, không phải
+tham số libpq của `psql`/`pg_dump`/`pg_restore`. Script bên dưới bỏ các tham số
+Prisma và giữ `sslmode` cùng các tham số còn lại. Migration nên dùng chuỗi direct,
+không pooler.
+Nếu mật khẩu chứa ký tự đặc biệt như `@`, `:`, `/` hoặc `%`, hãy mã hóa phần
+mật khẩu theo `%xx` trong URL trước khi gán `DATABASE_URL`.
 
 Chuẩn bị PowerShell:
 
@@ -193,16 +205,20 @@ npx prisma migrate status
 
 Không thay migration cũ.
 
-Sao lưu trước migration:
+Sao lưu/kiểm tra bằng chuỗi libpq. Mặc định script che mật khẩu khi hiển thị;
+`-ChoPhepHienMatKhau` chỉ dùng khi gán kết quả vào biến cần truyền cho công cụ:
 
 ```powershell
-pg_dump -Fc "$env:DATABASE_URL" -f motcua-before-migrate.dump
+$env:DATABASE_URL='postgresql://USER:PASSWORD@DIRECT_HOST/DATABASE?sslmode=require&schema=public'
+$libpqUrl = & ..\scripts\chuoi-ket-noi-libpq.ps1 -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+psql "$libpqUrl" -c "SELECT 1"
+pg_dump -Fc "$libpqUrl" -f .\motcua-before-migrate.dump
 ```
 
 Khôi phục:
 
 ```powershell
-pg_restore --clean --if-exists -d "$env:DATABASE_URL" .\motcua-before-migrate.dump
+pg_restore --clean --if-exists -d "$libpqUrl" .\motcua-before-migrate.dump
 ```
 
 ## F. Kho lưu tệp Cloudflare R2
@@ -265,7 +281,9 @@ SMTP_PASS=<SMTP key>
 MAIL_FROM=<địa chỉ đã xác minh>
 ```
 
-Production bắt buộc `OTP_CHANNEL=EMAIL` hoặc `SMS`; `CONSOLE` bị từ chối.
+Khuyến nghị duy nhất cho production là `OTP_CHANNEL=EMAIL`. Mã hiện chỉ có nhà
+cung cấp gửi email; SMS chưa được tích hợp nhà cung cấp. Nếu đặt `OTP_CHANNEL=SMS`
+ở production, OTP sẽ không được gửi. `CONSOLE` cũng bị từ chối.
 OTP không hiện trong API hoặc log. Hết giới hạn gửi hoặc thư vào spam, xem dashboard Brevo và hòm spam.
 
 ## H. Gemini
@@ -341,10 +359,16 @@ Biến frontend:
 
 ```text
 VITE_USE_MOCK=false
-VITE_REAL_SERVICES=auth,applications,approvals,otp,verify,documents,notifications,catalog,admin,library
+VITE_REAL_SERVICES=auth,applications,approvals,otp,delegations,documents,templates,verify,notifications,audit,library,chat,requesttypes,workflows,admin,catalog
 VITE_API_URL=https://<miền-backend>/api/v1
 VITE_MAX_UPLOAD_MB=4
 ```
+
+Danh sách khớp nhóm trong `frontend/src/services/index.ts` và
+`frontend/.env.example`: `auth`, `applications`, `approvals`, `otp`,
+`delegations`, `documents`, `templates`, `verify`, `notifications`, `audit`,
+`library`, `chat`, `requesttypes`, `workflows`, `admin`, `catalog`. Nếu thiếu
+một nhóm, nhóm đó tiếp tục dùng mock dù `VITE_USE_MOCK=false`.
 
 [ẢNH CẦN CHỤP: màn hình Root Directory frontend và VITE_API_URL]
 
@@ -384,26 +408,37 @@ Xem tài liệu hiện hành trước khi đổi bảo mật:
 
 ## N. Nạp dữ liệu demo và tri thức
 
-Chỉ dùng CSDL mới và demo.
+Chỉ dùng CSDL mới dành riêng cho demo. Seed sẽ từ chối `NODE_ENV=production`,
+yêu cầu xác nhận chính xác host với CSDL từ xa và từ chối nếu đã có người dùng
+không gắn `is_demo=true`. Lệnh sau cố ý đặt môi trường chạy seed là development;
+chỉ thực hiện khi đã kiểm tra đúng CSDL demo.
 
 ```powershell
-$env:DATABASE_URL='chuoi trực tiếp production'
+$env:DATABASE_URL='postgresql://USER:PASSWORD@DIRECT_HOST/motcua-demo-db?sslmode=require&schema=public'
+$env:NODE_ENV='development'
 Set-Location .\backend
 npx prisma migrate deploy
-npm run seed
+npm run seed -- --xac-nhan-tu-xa=<host-trong-DATABASE_URL>
+
+# Kiểm tra seed qua libpq
+$libpqUrl = & ..\scripts\chuoi-ket-noi-libpq.ps1 -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+psql "$libpqUrl" -c "SELECT count(*) AS users, count(*) FILTER (WHERE is_demo) AS demo_users FROM users;"
 ```
 
-Mã seed hiện từ chối khi `NODE_ENV=production`. Chạy từ máy người dùng với cấu hình local như tài liệu seed.
-
-Nạp chatbot:
+Dọn dữ liệu demo khi cần:
 
 ```powershell
-$env:DATABASE_URL='chuoi trực tiếp production'
-$env:GEMINI_API_KEY='<khóa của bạn>'
-npm run chatbot:ingest
+npm run demo:purge
 ```
 
-Không có khóa Gemini: ingest vẫn chạy chế độ từ khóa nếu script hỗ trợ.
+Chỉ nạp chatbot khi đã kiểm tra lại đúng CSDL đích:
+
+```powershell
+$env:GEMINI_API_KEY='<khóa của bạn>'
+npm run chatbot:ingest -- --no-embed
+```
+
+`--no-embed` chạy chế độ từ khóa và không gọi API Gemini.
 77 biểu mẫu nằm trong `frontend/public/tai-lieu/` và frontend phục vụ tĩnh.
 
 ## O. Tên miền riêng
@@ -496,7 +531,7 @@ Danh sách thử tay tối thiểu 15 bước:
 | VITE biến không đổi | Biến build-time | Redeploy frontend |
 | Reload trang con 404 | SPA rewrite thiếu | Kiểm tra frontend/vercel.json |
 | Build lỗi Node/lockfile | Sai Node hoặc lock lệch | Node 22, `npm ci` |
-| Migration drift | Schema/migration không khớp | Chạy migrate diff/status; không sửa migration cũ |
+| Migration drift | Schema/migration không khớp | Chạy migrate diff/status; migration chatbot mới chỉ bổ sung FK nullable, không sửa migration cũ |
 | Quên migrate | Thiếu bảng | Chạy migrate deploy bằng direct URL |
 | Đồng hồ SLA lệch | Múi giờ cron | Cron 20:00 UTC = 03:00 giờ Việt Nam |
 | Đăng nhập trống danh sách | Chưa seed demo | Chạy seed và kiểm tra CSDL |
@@ -538,7 +573,7 @@ Danh sách thử tay tối thiểu 15 bước:
 | MAX_UPLOAD_MB | backend | Có <=4 | 5 local/4 Vercel | 4 | Giữ 4 |
 | CRON_SECRET | backend | Có >=40 | none | chuỗi giả | script tạo khóa |
 | ENABLE_QUICK_LOGIN | backend | Có false | false | false | Giữ false |
-| OTP_CHANNEL | backend | Có | suy ra env | EMAIL | Brevo |
+| OTP_CHANNEL | backend | Có | suy ra env | EMAIL | Email Brevo; đây là kênh duy nhất hiện có nhà cung cấp |
 | SMTP_HOST | backend | Nếu EMAIL | none | smtp-relay.brevo.com | Brevo |
 | SMTP_PORT | backend | Nếu EMAIL | 587 | 587 | Brevo |
 | SMTP_USER | backend | Nếu EMAIL | none | gia-tri-gia | Brevo |
@@ -557,7 +592,7 @@ Danh sách thử tay tối thiểu 15 bước:
 | `JWT_SECRET ngẫu nhiên >= 32 ký tự` | Tạo JWT_SECRET riêng đủ dài |
 | `SIGNATURE_HMAC_SECRET ngẫu nhiên >= 32 ký tự` | Tạo SIGNATURE_HMAC_SECRET riêng |
 | `SIGNATURE_RSA_PRIVATE_KEY (PEM)...` | Chỉ cần nếu dùng RSA_SHA256 |
-| `OTP_CHANNEL thật (EMAIL/SMS)...` | Đặt EMAIL hoặc SMS |
+| `OTP_CHANNEL thật (EMAIL/SMS)...` | Đặt EMAIL; SMS chưa có nhà cung cấp và sẽ không gửi OTP |
 | `CORS_ORIGINS...` | Điền origin HTTPS, không "*" |
 | `PUBLIC_DOMAIN không được trỏ localhost` | Điền miền frontend HTTPS |
 | `STORAGE_DRIVER=s3 cho môi trường Vercel` | Đặt s3 |

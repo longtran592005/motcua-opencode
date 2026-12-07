@@ -81,8 +81,20 @@ npm run reset      # prisma migrate reset --force  (xóa toàn bộ, tạo lại
 
 ### Chặn nạp seed ở môi trường thật
 
-`prisma/seed.ts` **từ chối chạy khi `NODE_ENV=production`** và thoát với thông báo rõ ràng. Seed chỉ
-tạo tài khoản demo, mật khẩu chung và hash/token tạm — không bao giờ được dùng trên môi trường thật.
+`prisma/seed.ts` **từ chối chạy khi `NODE_ENV=production`**, yêu cầu xác nhận chính
+xác host nếu URL trỏ ra ngoài và từ chối nếu CSDL đã có người dùng không gắn
+`is_demo=true`. Trước khi ghi, seed in host cùng số bản ghi hiện có trong các bảng
+seed. Seed chỉ tạo tài khoản demo, mật khẩu chung và hash/token tạm.
+
+Với CSDL từ xa, chỉ chạy trên CSDL mới dành riêng cho demo:
+
+```powershell
+$env:DATABASE_URL='postgresql://USER:PASSWORD@REMOTE_HOST/motcua-demo-db?sslmode=require&schema=public'
+$env:NODE_ENV='development'
+Set-Location .\backend
+npx prisma migrate deploy
+npm run seed -- --xac-nhan-tu-xa=REMOTE_HOST
+```
 
 ### Tài khoản demo (CHỈ dùng khi phát triển)
 
@@ -113,20 +125,22 @@ Mật khẩu chung: `demo1234` (băm bằng bcrypt khi seed). Danh sách đầy 
 ## 5. Tra cứu nhanh cơ sở dữ liệu
 
 ```powershell
-$env:PGPASSWORD='motcua'
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5433 -U motcua -d motcua
-# hoặc
-docker exec -it motcua-postgres psql -U motcua -d motcua
+$env:DATABASE_URL='postgresql://motcua:motcua@localhost:5433/motcua?schema=public'
+$repo = (git rev-parse --show-toplevel).Trim()
+$libpqUrl = & "$repo\scripts\chuoi-ket-noi-libpq.ps1" -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+psql "$libpqUrl" -c "SELECT 1"
 ```
 
 ## 6. Sao lưu và phục hồi (bản đơn giản, mở rộng ở Giai đoạn 9)
 
 ```powershell
-# Sao lưu
-docker exec motcua-postgres pg_dump -U motcua -d motcua -Fc -f /tmp/motcua.dump
-docker cp motcua-postgres:/tmp/motcua.dump .\motcua.dump
-
-# Phục hồi
-docker cp .\motcua.dump motcua-postgres:/tmp/motcua.dump
-docker exec motcua-postgres pg_restore -U motcua -d motcua --clean --if-exists /tmp/motcua.dump
+$env:DATABASE_URL='postgresql://motcua:motcua@localhost:5433/motcua?schema=public'
+$repo = (git rev-parse --show-toplevel).Trim()
+$libpqUrl = & "$repo\scripts\chuoi-ket-noi-libpq.ps1" -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+pg_dump -Fc "$libpqUrl" -f "$repo\motcua.dump"
+pg_restore --clean --if-exists -d "$libpqUrl" "$repo\motcua.dump"
 ```
+
+`pg_dump`, `pg_restore` và `psql` nhận URL libpq từ script; các tham số Prisma
+`schema=`, `pgbouncer=` và `connection_limit=` đã được loại bỏ. Khi chỉ cần xem
+URL đã lọc, chạy script mà không có `-ChoPhepHienMatKhau` để che password.

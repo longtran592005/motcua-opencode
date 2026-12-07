@@ -8,7 +8,12 @@ Gemini và kiểm thử tay 8 bước. Quyết định thiết kế: xem `docs/Q
 
 ## 1. CSDL phát triển — áp migration (CHỈ THÊM)
 
-Migration mới (không sửa migration cũ): `backend/prisma/migrations/20261104010000_chatbot_knowledge_handoff/`.
+Các migration chatbot hiện có và migration đồng bộ mới:
+`20261104010000_chatbot_knowledge_handoff`,
+`20261105120000_chatbot_chunk_embed_meta`,
+`20261207090000_dong_bo_schema_chatbot`.
+Không sửa migration đã tồn tại. Migration đồng bộ chỉ thêm FK nullable
+`chat_handoffs.answered_by` với `NOT VALID`; không xóa hoặc đổi dữ liệu cũ.
 
 **Đối tượng DO MIGRATION NÀY TẠO** (đối chiếu từng dòng với `migration.sql`):
 - 5 enum: `KnowledgeSourceType`, `KnowledgeStatus`, `FeedbackRating`, `HandoffStatus`, `ChatMode`.
@@ -21,34 +26,36 @@ Migration mới (không sửa migration cũ): `backend/prisma/migrations/2026110
 > `chat_sessions` và `chat_messages` là bảng CÓ SẴN của dự án — migration **KHÔNG tạo**
 > hai bảng này, chỉ Thêm cột nullable vào `chat_messages`.
 
-> ⚠️ Trong giai đoạn phát triển, migration **chỉ đã áp cho CSDL TEST**
-> (`localhost:5434/motcua_test`). Áp cho dev bằng đúng QUY TRÌNH DUY NHẤT dưới đây.
+> ⚠️ Các kiểm tra ở đợt chỉnh sửa này chỉ dùng CSDL tạm trong `postgres_test`.
+> Migration **chưa áp lên CSDL dev của người dùng**. Người dùng tự thực hiện
+> quy trình dưới đây sau khi xác nhận bản sao lưu và đích CSDL.
 
-### 1.1. Quy trình áp lên dev (duy nhất 1 cách — qua Prisma, ghi `_prisma_migrations`)
+### 1.1. Quy trình áp lên dev (qua Prisma, ghi `_prisma_migrations`)
 
 ```powershell
-# BƯỚC 0 (bắt buộc): sao lưu dev trước
-$env:PGPASSWORD='<mật khẩu dev>'
+# Chạy tại thư mục gốc repository; URL Prisma dùng password percent-encoded nếu cần.
+$repo = (git rev-parse --show-toplevel).Trim()
+$env:DATABASE_URL='postgresql://motcua:<mat-khau-dev>@localhost:5433/motcua?sslmode=prefer&schema=public'
+$libpqUrl = & "$repo\scripts\chuoi-ket-noi-libpq.ps1" -Url $env:DATABASE_URL -ChoPhepHienMatKhau
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-& 'C:\Program Files\PostgreSQL\18\bin\pg_dump.exe' -h localhost -p 5433 -U motcua -d motcua -F c `
-  -f "D:\1_Tran Van Long\NCKH\motcua-opencode\backend\backups\dev-truoc-chatbot-$stamp.dump"
+pg_dump -Fc "$libpqUrl" -f "$repo\backend\backups\dev-truoc-chatbot-$stamp.dump"
+psql "$libpqUrl" -c "SELECT 1"
 
-# BƯỚC 1: áp migration bằng Prisma (chỉ áp cái CHƯA được ghi, tự ghi _prisma_migrations)
-Set-Location backend
-$env:DATABASE_URL='postgresql://motcua:<mật khẩu dev>@localhost:5433/motcua?schema=public'
+# BƯỚC 1: kiểm tra trạng thái; migrate deploy chỉ áp migration còn thiếu.
+Set-Location "$repo\backend"
+npx prisma migrate status
 npx prisma migrate deploy
 npx prisma generate
 
-# BƯỚC 2: đối chiếu đã ghi đúng
+# BƯỚC 2: đối chiếu trạng thái và ghi nhận migration đồng bộ.
 npx prisma migrate status
-# hoặc:
-$env:PGPASSWORD='<mật khẩu dev>'
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5433 -U motcua -d motcua `
-  -c "SELECT migration_name, finished_at FROM _prisma_migrations WHERE migration_name LIKE '20261104010000%';"
+psql "$libpqUrl" -c "SELECT migration_name, finished_at FROM _prisma_migrations WHERE migration_name = '20261207090000_dong_bo_schema_chatbot';"
 ```
 
 KHÔNG dùng `psql -f migration.sql` — cách này KHÔNG ghi `_prisma_migrations`, làm
 Prisma tưởng migration chưa áp và có thể re-apply gây mâu thuẫn.
+Migration chưa được chạy trên dev; người dùng tự xác nhận và thực hiện sau khi
+đã xem `migrate status` và có bản sao lưu.
 
 ### 1.2. Khôi phục dev từ bản sao lưu (khi sai/cần lùi)
 
@@ -56,21 +63,28 @@ Chiến lược an toàn: khôi phục vào DB MỚI, đối chiếu, rồi mớ
 là "bản lưu hiện trạng" — sau khi chạy ổn có thể giữ lại hoặc xóa sau.
 
 ```powershell
-$env:PGPASSWORD='<mật khẩu dev>'
-$dump = 'D:\1_Tran Van Long\NCKH\motcua-opencode\backend\backups\dev-truoc-chatbot-<stamp>.dump'
+$repo = (git rev-parse --show-toplevel).Trim()
+$env:DATABASE_URL='postgresql://motcua:<mat-khau-dev>@localhost:5433/motcua?sslmode=prefer&schema=public'
+$libpqUrl = & "$repo\scripts\chuoi-ket-noi-libpq.ps1" -Url $env:DATABASE_URL -ChoPhepHienMatKhau
+$dump = "$repo\backend\backups\dev-truoc-chatbot-<stamp>.dump"
+$libpqAdminUrl = $libpqUrl -replace '/motcua(\?|$)', '/postgres$1'
 
 # B1: giữ hiện trạng dev sang DB tạm, rồi tạo dev sạch
-& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5433 -U postgres `
+psql "$libpqAdminUrl" `
   -c "ALTER DATABASE motcua RENAME TO motcua_lv;" `
   -c "CREATE DATABASE motcua OWNER motcua;"
 
 # B2: khôi phục bản sao lưu vào dev (đầy đủ schema + data checkpoint trước chatbot)
-& 'C:\Program Files\PostgreSQL\18\bin\pg_restore.exe' -h localhost -p 5433 -U motcua -d motcua $dump
+pg_restore --clean --if-exists -d "$libpqUrl" $dump
 
 # B3: đối chiếu xong, ổn thì có thể xóa DB tạm (tự quyết khi nào)
-# & 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5433 -U postgres `
+# psql "$libpqUrl" `
 #   -c "DROP DATABASE motcua_lv;"
 ```
+
+`pg_dump`/`pg_restore`/`psql` dùng URL libpq đã lọc từ URL Prisma. Prisma cần
+`schema=`, còn libpq không hiểu `schema=`, `pgbouncer=` hoặc `connection_limit=`.
+Để xem chuỗi đã lọc mà không lộ mật khẩu, bỏ cờ `-ChoPhepHienMatKhau`.
 
 ### 1.3. Rollback thủ công (khi THẬT SỰ cần — chỉ gỡ đúng đối tượng do migration chatbot tạo)
 
