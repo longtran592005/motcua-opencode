@@ -1,5 +1,8 @@
 # Chạy thử bản dùng được
 
+Chạy local/Docker giữ nguyên quy trình dưới đây. Khi triển khai lên Vercel, xem
+[TRIEN_KHAI_VERCEL.md](TRIEN_KHAI_VERCEL.md).
+
 ## Khởi động
 
 Trên Windows PowerShell, tại thư mục dự án:

@@ -397,3 +397,36 @@ trong commit đó; ghi vào mục "Lỗi thật phát hiện" của báo cáo v�
 
 ---
 
+## Nhóm G — Triển khai serverless Vercel (đã chốt)
+
+### G1. Hai dự án riêng
+
+- Backend: Root Directory `backend`; frontend: Root Directory `frontend`; hai dự án cùng repository.
+- Frontend dùng `VITE_API_URL=https://<miền-backend>/api/v1`; backend bật CORS theo
+  `CORS_ORIGINS` và các miền không liệt kê không nhận header CORS.
+
+### G2. CSDL PostgreSQL
+
+- Khuyến nghị Neon. Runtime Vercel dùng chuỗi qua pooler với
+  `?sslmode=require&pgbouncer=true&connection_limit=1`.
+- Migration deploy và seed demo chạy từ máy người dùng bằng chuỗi trực tiếp, không chạy trong build.
+- Không sửa migration cũ; thêm binary target `rhel-openssl-3.0.x` cho Prisma.
+
+### G3. Lưu trữ
+
+- `STORAGE_DRIVER=local` giữ hành vi Docker/local.
+- `STORAGE_DRIVER=s3` dùng `S3StorageProvider`; bucket riêng tư, URL tải chỉ phát qua file token có
+  thời hạn và không công khai bucket.
+- 77 biểu mẫu hiện nằm trong `frontend/public/tai-lieu/`; production phục vụ tệp tĩnh từ frontend.
+
+### G4. Cron và tác vụ nền
+
+- `process.env.VERCEL` tắt interval của SLA, cleanup và retention.
+- Endpoint `POST/GET /api/v1/internal/cron/daily` yêu cầu `Authorization: Bearer <CRON_SECRET>`;
+  thiếu secret trả 404. Cron mặc định chạy một lần/ngày lúc 20:00 UTC.
+
+### G5. Upload
+
+- Local giữ giới hạn hiện tại 5MB.
+- Vercel mặc định 4MB thông qua `MAX_UPLOAD_MB=4`; có thể đặt biến rõ ràng nhưng không vượt 4MB.
+

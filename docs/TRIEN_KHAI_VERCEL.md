@@ -1,0 +1,104 @@
+# Triển khai Cổng Một cửa lên Vercel
+
+Tài liệu dành cho người vận hành không chuyên kỹ thuật. Agent không đăng nhập tài khoản dịch vụ.
+
+## 1. Tài khoản cần chuẩn bị
+
+- GitHub, Vercel, Neon hoặc PostgreSQL PostgreSQL bên ngoài.
+- Cloudflare R2, Supabase Storage hoặc AWS S3.
+- Dịch vụ SMTP: Brevo hoặc SMTP tương thích.
+- Google AI Studio nếu bật Gemini.
+
+## 2. Chuẩn bị CSDL
+
+1. Tạo database Neon mới.
+2. Lưu hai chuỗi: trực tiếp cho máy người dùng, pooler cho Vercel.
+3. Chuỗi pooler thêm `?sslmode=require&pgbouncer=true&connection_limit=1`.
+4. Sao lưu CSDL trước khi migration:
+   `pg_dump "<DATABASE_URL_DIRECT>" > motcua-before-migrate.sql`
+5. Chạy:
+   `cd backend`
+   `npm ci`
+   `npx prisma generate`
+   `npx prisma migrate deploy`
+
+Không chạy migration trong lúc build Vercel.
+
+## 3. Tạo bucket riêng tư
+
+Tạo bucket S3/R2 mới, khóa truy cập chỉ cho bucket đó. Ghi lại tên biến, không ghi khóa thật vào Git:
+
+`STORAGE_DRIVER=s3`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`.
+
+Tệp luôn tải qua liên kết ký 5 phút của ứng dụng.
+
+## 4. Triển khai backend
+
+1. Vercel → Add New → Project → Import repository.
+2. Root Directory: `backend`.
+3. Framework Preset: Other.
+4. Điền biến backend trong `.env.example`.
+5. Chỉ thêm chuỗi pooler vào `DATABASE_URL`.
+6. Tạo deployment.
+7. Ghi miền backend.
+
+## 5. Triển khai frontend
+
+1. Tạo project thứ hai từ cùng repository.
+2. Root Directory: `frontend`.
+3. Framework: Vite.
+4. Build: `npm run build`; Output: `dist`.
+5. Đặt `VITE_USE_MOCK=false`, `VITE_API_URL=https://<miền-backend>/api/v1`,
+   `VITE_MAX_UPLOAD_MB=4`.
+
+## 6. Hoàn tất CORS
+
+Quay lại project backend, đặt:
+
+- `CORS_ORIGINS=https://<miền-frontend>`
+- `PUBLIC_DOMAIN=https://<miền-frontend>`
+- `STORAGE_DRIVER=s3`
+- `MAX_UPLOAD_MB=4`
+- `CRON_SECRET=<chuỗi ngẫu nhiên>`
+- `NODE_ENV=production`
+
+Redeploy backend.
+
+## 7. Nạp dữ liệu
+
+Nạp dữ liệu demo chỉ bằng lệnh có xác nhận cục bộ; dữ liệu demo chỉ dùng cho trình diễn:
+
+`cd backend`
+`DATABASE_URL="<chuỗi-trực-tiếp>" npm run seed -- --xac-nhan-tu-xa=<host-CSDL>`
+
+Nạp tri thức:
+
+`DATABASE_URL="<chuỗi-trực-tiếp>" npm run chatbot:ingest`
+
+## 8. Kiểm tra sau triển khai
+
+1. Đăng nhập.
+2. Nộp đơn.
+3. Duyệt 3 cấp.
+4. Ký OTP qua email.
+5. Tải PDF và quét QR.
+6. Gọi chatbot.
+7. Tải biểu mẫu thư viện.
+8. Gọi cron bằng secret.
+9. Kiểm tra CORS từ frontend.
+10. Kiểm tra giới hạn 4MB.
+
+## 9. Bảng lỗi thường gặp
+
+- `CORS`: kiểm tra CORS_ORIGINS không có `/` cuối.
+- `4.5 MB`: tải lên bị giới hạn bởi MAX_UPLOAD_MB và giới hạn Vercel.
+- Thiếu biến: xem bảng biến trong báo cáo.
+- Prisma engine: chạy lại `prisma generate` với binary target rhel.
+- OTP: kiểm tra SMTP và OTP_CHANNEL=EMAIL.
+- Cold start: lần gọi đầu có thể chậm.
+
+## 10. Quay lại
+
+- Ứng dụng: Vercel Deployments → Promote deployment trước.
+- CSDL: dùng bản sao `pg_dump` trước mỗi migration.
