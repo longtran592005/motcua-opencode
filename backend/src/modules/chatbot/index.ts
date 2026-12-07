@@ -105,7 +105,9 @@ chatbotRouter.post(
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
+      'x-accel-buffering': 'no',
     })
+    res.flushHeaders?.()
     for (const piece of trickle(outcome.answer)) sseChunk(res, { loai: 'token', noiDung: piece })
     sseChunk(res, {
       loai: 'nguon',
@@ -527,7 +529,9 @@ chatbotRouter.post(
     // Tệp tải lên.
     const buf = Buffer.from(body.noiDung, 'base64')
     if (buf.byteLength === 0) throw AppError.validation('Tệp rỗng hoặc giải mã base64 thất bại.')
-    if (buf.byteLength > 10 * 1024 * 1024) throw AppError.validation('Tệp tối đa 10MB.')
+    if (buf.byteLength > env.MAX_UPLOAD_MB * 1024 * 1024) {
+      throw AppError.validation(`Tệp tối đa ${env.MAX_UPLOAD_MB}MB.`)
+    }
     if (!magicCheck(buf, body.mime)) {
       throw AppError.validation('Tệp không đúng định dạng thật (kiểm tra magic bytes thất bại).')
     }

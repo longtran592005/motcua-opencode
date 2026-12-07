@@ -1,0 +1,21 @@
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ],
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60,
+      "includeFiles": [
+        "assets/**",
+        "node_modules/pdfkit/js/data/**"
+      ]
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/internal/cron/daily",
+      "schedule": "0 20 * * *"
+    }
+  ],
+  "regions": ["sin1"]
+}

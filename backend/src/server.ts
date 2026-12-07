@@ -20,14 +20,16 @@ const server = app.listen(env.PORT, () => {
 })
 
 // Dọn khóa idempotency hết hạn mỗi giờ (khóa chỉ sống tối đa 24 giờ).
-const cleanup = setInterval(() => {
-  void purgeExpiredIdempotencyKeys().catch((e: unknown) =>
-    logger.warn({ err: String(e) }, 'Không dọn được khóa idempotency hết hạn'),
-  )
-}, 3_600_000)
+const cleanup = process.env.VERCEL
+  ? null
+  : setInterval(() => {
+      void purgeExpiredIdempotencyKeys().catch((e: unknown) =>
+        logger.warn({ err: String(e) }, 'Không dọn được khóa idempotency hết hạn'),
+      )
+    }, 3_600_000)
 
 // Job SLA: nhắc trước hạn, đánh dấu quá hạn và leo thang lên cấp trên.
-const sla = env.ENABLE_SLA_JOB
+const sla = !process.env.VERCEL && env.ENABLE_SLA_JOB
   ? setInterval(() => {
       void runSlaJobSafe()
     }, env.SLA_JOB_INTERVAL_SECONDS * 1000)
@@ -61,13 +63,15 @@ async function purgeOldChat(): Promise<void> {
   const feedback = await prisma.chatFeedback.deleteMany({ where: { createdAt: { lt: cutoff } } })
   logger.info({ sessions: sessions.count, feedback: feedback.count }, 'Chatbot: đã dọn dữ liệu quá hạn')
 }
-const retention = setInterval(() => void purgeOldChat().catch(() => {}), 24 * 3600_000)
+const retention = process.env.VERCEL
+  ? null
+  : setInterval(() => void purgeOldChat().catch(() => {}), 24 * 3600_000)
 void purgeOldChat().catch(() => {})
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Đang tắt máy chủ…')
-  clearInterval(cleanup)
-  clearInterval(retention)
+  if (cleanup) clearInterval(cleanup)
+  if (retention) clearInterval(retention)
   if (sla) clearInterval(sla)
   server.close(() => {
     void prisma.$disconnect().finally(() => process.exit(0))

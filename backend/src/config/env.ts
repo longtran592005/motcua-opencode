@@ -113,6 +113,15 @@ const schema = z.object({
   CHAT_HANDOFF_PER_DAY: z.coerce.number().int().positive().default(5),
   /** Số ngày giữ lịch sử tin nhắn trước khi dọn. */
   CHAT_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_ENDPOINT: z.string().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: boolFromEnv(false),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(process.env.VERCEL ? 4 : 5),
+  CRON_SECRET: z.string().optional(),
 })
 
 const parsed = schema.safeParse(process.env)
@@ -177,7 +186,7 @@ export function assertSignatureSecret(): void {
 
 /** Chặn khởi động ở production khi còn dùng bí mật mặc định. */
 export function assertProductionSecrets(): void {
-  if (!isProduction) return
+  if (!isProduction && !process.env.VERCEL) return
 
   const loi: string[] = []
   if (env.JWT_SECRET === DEV_JWT_SECRET) {
@@ -191,6 +200,18 @@ export function assertProductionSecrets(): void {
   }
   if (otpChannelName() === 'CONSOLE') {
     loi.push('OTP_CHANNEL thật (EMAIL/SMS) thay vì CONSOLE ở production')
+  }
+  if (!env.DATABASE_URL) loi.push('DATABASE_URL')
+  if (!env.CORS_ORIGINS || env.CORS_ORIGINS === '*' || corsOrigins.length === 0) {
+    loi.push('CORS_ORIGINS phải liệt kê miền frontend, không dùng "*"')
+  }
+  if (!env.PUBLIC_DOMAIN || env.PUBLIC_DOMAIN.includes('localhost')) {
+    loi.push('PUBLIC_DOMAIN không được trỏ localhost')
+  }
+  if (env.STORAGE_DRIVER === 'local') loi.push('STORAGE_DRIVER=s3 cho môi trường Vercel')
+  if (env.ENABLE_QUICK_LOGIN) loi.push('ENABLE_QUICK_LOGIN=false')
+  if (otpChannelName() === 'CONSOLE' || (env.OTP_CHANNEL === 'EMAIL' && (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS))) {
+    loi.push('OTP_CHANNEL và cấu hình SMTP hợp lệ')
   }
 
   if (loi.length) {

@@ -14,6 +14,7 @@ import { userRouter } from './modules/users'
 import { publicRouter } from './modules/public/verify'
 import { delegationRouter } from './modules/delegations'
 import { chatbotRouter } from './modules/chatbot'
+import { cronRouter } from './modules/cron'
 
 /** Gốc API phiên bản 1 — mọi đường dẫn khớp docs/openapi.yaml. */
 export const apiRouter: Router = Router()
@@ -34,3 +35,4 @@ apiRouter.use('/workflows', workflowRouter)
 apiRouter.use('/users', userRouter)
 apiRouter.use('/public', publicRouter)
 apiRouter.use('/chat', chatbotRouter)
+apiRouter.use('/internal/cron', cronRouter)

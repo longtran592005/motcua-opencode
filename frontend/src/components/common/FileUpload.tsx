@@ -41,14 +41,16 @@ export function FileUpload({
   const inputRef = React.useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = React.useState(false)
   const [dangTai, setDangTai] = React.useState<{ ten: string; phanTram: number } | null>(null)
-  const maxBytes = (maxSizeMb ?? 5) * 1024 * 1024 || MAX_BYTES_DEFAULT
+  const envMaxMb = Number(import.meta.env.VITE_MAX_UPLOAD_MB ?? 5)
+  const limitMb = maxSizeMb ?? (Number.isFinite(envMaxMb) && envMaxMb > 0 ? envMaxMb : 5)
+  const maxBytes = limitMb * 1024 * 1024 || MAX_BYTES_DEFAULT
 
   const xuLyTep = async (files: FileList | null) => {
     if (!files?.length) return
     const danhSach = Array.from(files)
     const hopLe = danhSach.filter((f) => {
       if (f.size > maxBytes) {
-        toast.error(`Tệp "${f.name}" vượt quá ${maxSizeMb ?? 5}MB.`)
+        toast.error(`Tệp "${f.name}" vượt quá ${limitMb}MB.`)
         return false
       }
       return true
@@ -114,7 +116,7 @@ export function FileUpload({
             Kéo thả tệp vào đây hoặc bấm để chọn
           </p>
           <p className="text-xs text-muted-foreground">
-            {moTa ?? `Hỗ trợ ${accept}. Tối đa ${maxSizeMb ?? 5}MB mỗi tệp.`}
+            {moTa ?? `Hỗ trợ ${accept}. Tối đa ${limitMb}MB mỗi tệp.`}
           </p>
         </div>
         <input

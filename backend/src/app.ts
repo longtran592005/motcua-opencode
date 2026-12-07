@@ -2,7 +2,7 @@ import express, { type Express } from 'express'
 import helmet from 'helmet'
 import cors from 'cors'
 import pinoHttp from 'pino-http'
-import { corsOrigins } from './config/env'
+import { corsOrigins, env } from './config/env'
 import { logger } from './lib/logger'
 import { requestId } from './middleware/requestId'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler'
@@ -22,9 +22,12 @@ export function createApp(): Express {
     cors({
       origin: corsOrigins.length ? corsOrigins : true,
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+      exposedHeaders: ['Retry-After', 'idempotency-replayed'],
     }),
   )
-  app.use(express.json({ limit: '2mb' }))
+  app.use(express.json({ limit: `${env.MAX_UPLOAD_MB}mb` }))
   app.use(express.urlencoded({ extended: false }))
   app.use(globalLimiter)
   app.use(
@@ -50,6 +53,22 @@ export function createApp(): Express {
       success: db,
       data: { ok: db, db, uptime: process.uptime() },
       error: db ? null : { code: 'DB_UNAVAILABLE', message: 'Không kết nối được cơ sở dữ liệu.' },
+    })
+
+    app.get('/api/v1/health', async (_req, res) => {
+      const { prisma } = await import('./lib/prisma')
+      let db = false
+      try {
+        await prisma.$queryRaw`SELECT 1`
+        db = true
+      } catch {
+        db = false
+      }
+      res.status(db ? 200 : 503).json({
+        success: db,
+        data: { ok: db, db },
+        error: db ? null : { code: 'DB_UNAVAILABLE', message: 'Không kết nối được cơ sở dữ liệu.' },
+      })
     })
   })
 

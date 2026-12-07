@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import PDFDocument from 'pdfkit'
 import QRCode from 'qrcode'
 import { publicBaseUrl } from '../../config/env'
 import { randomToken } from '../../lib/crypto'
-
-const storageRoot = join(process.cwd(), 'storage', 'documents')
+import { getStorageProvider, storageKey } from '../../lib/storage'
 
 function findFont(): string | null {
   const candidates = [
@@ -79,17 +77,16 @@ export async function generatePdf(input: PdfDocumentInput): Promise<GeneratedPdf
   pdf.fontSize(9).text(`Quét mã để xác thực: ${qrUrl}`, { align: 'right' })
 
   const bytes = await asBuffer(pdf)
-  const storageKey = `${randomToken(16)}.pdf`
-  const filePath = join(storageRoot, storageKey)
-  await mkdir(dirname(filePath), { recursive: true })
-  await writeFile(filePath, bytes, { flag: 'wx' })
+  const key = storageKey('documents', `${randomToken(16)}.pdf`)
+  await getStorageProvider().put(key, bytes, 'application/pdf')
   return {
-    storageKey,
+    storageKey: key,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   }
 }
 
 export async function readPdf(storageKey: string): Promise<Buffer> {
-  if (!/^[a-f0-9]{32}\.pdf$/i.test(storageKey)) throw new Error('Khóa lưu trữ không hợp lệ.')
-  return readFile(join(storageRoot, storageKey))
+  if (!/^(?:documents\/)?[a-f0-9]{32}\.pdf$/i.test(storageKey)) throw new Error('Khóa lưu trữ không hợp lệ.')
+  const key = storageKey.startsWith('documents/') ? storageKey : `documents/${storageKey}`
+  return getStorageProvider().get(key)
 }
