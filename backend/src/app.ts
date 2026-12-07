@@ -54,21 +54,21 @@ export function createApp(): Express {
       data: { ok: db, db, uptime: process.uptime() },
       error: db ? null : { code: 'DB_UNAVAILABLE', message: 'Không kết nối được cơ sở dữ liệu.' },
     })
+  })
 
-    app.get('/api/v1/health', async (_req, res) => {
-      const { prisma } = await import('./lib/prisma')
-      let db = false
-      try {
-        await prisma.$queryRaw`SELECT 1`
-        db = true
-      } catch {
-        db = false
-      }
-      res.status(db ? 200 : 503).json({
-        success: db,
-        data: { ok: db, db },
-        error: db ? null : { code: 'DB_UNAVAILABLE', message: 'Không kết nối được cơ sở dữ liệu.' },
-      })
+  app.get('/api/v1/health', async (_req, res) => {
+    const { prisma } = await import('./lib/prisma')
+    let db = false
+    try {
+      await prisma.$queryRaw`SELECT 1`
+      db = true
+    } catch {
+      db = false
+    }
+    res.status(db ? 200 : 503).json({
+      success: db,
+      data: { ok: db, db },
+      error: db ? null : { code: 'DB_UNAVAILABLE', message: 'Không kết nối được cơ sở dữ liệu.' },
     })
   })
 
