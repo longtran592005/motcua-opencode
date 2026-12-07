@@ -127,13 +127,13 @@ git commit -m "docs: record Vercel multi-service implementation plan" -m "Co-aut
 **Interfaces:**
 - Publishes the implementation on the existing `main` branch after all checks pass.
 
-- [ ] **Step 1: Verify worktree and commits**
+- [x] **Step 1: Verify worktree and commits**
 
 Run: `git status --short --branch`, `git --no-pager log -4 --oneline`, and `git diff --check`.
 
 Expected: no uncommitted changes and only the intentional local commits on `main`.
 
-- [ ] **Step 2: Push the confirmed branch scope**
+- [x] **Step 2: Push the confirmed branch scope**
 
 Run: `git push origin main`
 
