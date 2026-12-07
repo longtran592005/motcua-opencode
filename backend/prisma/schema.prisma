@@ -286,6 +286,7 @@ model User {
   refreshTokens       RefreshToken[]
   auditLogs           AuditLog[]
   chatSessions        ChatSession[]
+  chatMessagesAuthored ChatMessage[]       @relation("ChatMessageUser")
   chatHandoffs        ChatHandoff[]
   handoffsAnswered    ChatHandoff[]       @relation("HandoffAnsweredBy")
   chatFeedback        ChatFeedback[]
@@ -862,6 +863,7 @@ model ChatMessage {
   feedback    ChatFeedback[]
 
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User?       @relation("ChatMessageUser", fields: [nguoiDungId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "chat_messages_nguoi_dung_id_fkey")
 
   @@index([sessionId, createdAt])
   @@map("chat_messages")
@@ -913,27 +915,28 @@ enum ChatMode {
 /// Tài liệu kiến thức (từ thư viện, tải lên, hoặc FAQ).
 model KnowledgeDocument {
   id                String              @id @default(uuid()) @db.Uuid
-  ma                String              @unique
-  title             String
+  ma                String              @unique @db.VarChar(64)
+  title             String              @db.VarChar(300)
   sourceType        KnowledgeSourceType @map("source_type")
   libraryDocumentId String?             @map("library_document_id") @db.Uuid
   storageKey        String?             @map("storage_key")
-  mime              String?
-  contentHash       String              @default("") @map("content_hash")
+  mime              String?             @db.VarChar(120)
+  contentHash       String              @default("") @map("content_hash") @db.VarChar(64)
   status            KnowledgeStatus     @default(PROCESSING)
   errorMessage      String?             @map("error_message")
   version           Int                 @default(1)
   uploadedBy        String?             @map("uploaded_by") @db.Uuid
   createdAt         DateTime            @default(now()) @map("created_at")
-  updatedAt         DateTime            @updatedAt @map("updated_at")
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at")
   deletedAt         DateTime?           @map("deleted_at")
 
   chunks   KnowledgeChunk[]
-  library  LibraryDocument? @relation(fields: [libraryDocumentId], references: [id], onDelete: SetNull)
-  uploader User?            @relation("KnowledgeUploader", fields: [uploadedBy], references: [id], onDelete: SetNull)
+  library  LibraryDocument? @relation(fields: [libraryDocumentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  uploader User?            @relation("KnowledgeUploader", fields: [uploadedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
-  @@index([status])
-  @@index([libraryDocumentId])
+  @@index([status], map: "knowledge_documents_status_idx")
+  @@index([libraryDocumentId], map: "knowledge_documents_library_doc_idx")
+  @@index([deletedAt], map: "knowledge_documents_deleted_at_idx")
   @@map("knowledge_documents")
 }
 
@@ -943,7 +946,7 @@ model KnowledgeChunk {
   documentId String   @map("document_id") @db.Uuid
   chunkIndex Int      @map("chunk_index")
   page       Int?
-  heading    String?
+  heading    String?  @db.VarChar(300)
   content    String
   embedding  Json?
   /// Tên mô hình đã tạo embedding này (đổi mô hình → phải nạp lại --force).
@@ -952,9 +955,9 @@ model KnowledgeChunk {
   soChieuEmbedding Int?    @map("so_chieu_embedding")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "knowledge_chunks_document_fk")
 
-  @@index([documentId])
+  @@index([documentId], map: "knowledge_chunks_document_idx")
   @@map("knowledge_chunks")
 }
 
@@ -967,17 +970,17 @@ model ChatFeedback {
   comment   String?
   createdAt DateTime       @default(now()) @map("created_at")
 
-  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "chat_feedback_message_fk")
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "chat_feedback_user_fk")
 
-  @@unique([messageId, userId])
+  @@unique([messageId, userId], map: "chat_feedback_message_user_uq")
   @@map("chat_feedback")
 }
 
 /// Câu hỏi chatbot chuyển lên cán bộ Phòng Đào tạo.
 model ChatHandoff {
   id         String        @id @default(uuid()) @db.Uuid
-  ma         String        @unique
+  ma         String        @unique @db.VarChar(20)
   userId     String        @map("user_id") @db.Uuid
   sessionId  String?       @map("session_id") @db.Uuid
   question   String
@@ -988,13 +991,19 @@ model ChatHandoff {
   answeredAt DateTime?     @map("answered_at")
   createdAt  DateTime      @default(now()) @map("created_at")
 
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  answeredByUser User?        @relation("HandoffAnsweredBy", fields: [answeredBy], references: [id], onDelete: SetNull)
-  session        ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "chat_handoffs_user_fk")
+  answeredByUser User?        @relation("HandoffAnsweredBy", fields: [answeredBy], references: [id], onDelete: SetNull, map: "chat_handoffs_answered_by_fk")
+  session        ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "chat_handoffs_session_fk")
 
-  @@index([status, createdAt])
-  @@index([userId, createdAt])
+  @@index([status, createdAt], map: "chat_handoffs_status_created_idx")
+  @@index([userId, createdAt], map: "chat_handoffs_user_created_idx")
   @@map("chat_handoffs")
+}
+
+model ChatHandoffCodeYear {
+  nam Int @id
+
+  @@map("chat_handoff_code_year")
 }
 
 // ---------------------------------------------------------------------------
