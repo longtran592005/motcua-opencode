@@ -32,7 +32,8 @@
     "reset": "prisma migrate reset --force",
     "studio": "prisma studio",
     "validate": "prisma validate",
-    "format": "prisma format"
+    "format": "prisma format",
+    "predeploy:check": "tsx scripts/predeploy-check.ts"
   },
   "engines": {
     "node": "22.x"
