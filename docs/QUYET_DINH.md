@@ -124,10 +124,11 @@ khác khoa/lớp/vai trò đều bị `403 FORBIDDEN_SCOPE`.
 
 ## Nhóm C — Vận hành & dữ liệu demo (đã chốt)
 
-### C1. Cổng PostgreSQL khi phát triển là 5433
+### C1. Cổng PostgreSQL khi phát triển theo docker-compose
 
-`docker-compose.yml` ánh xạ **`"5433:5432"`** (host 5433 → container 5432) để không đụng PostgreSQL
-cục bộ thường đã chiếm 5432. Vì vậy `DATABASE_URL` khi phát triển dùng cổng **5433**:
+`docker-compose.yml` mặc định ánh xạ **`"5433:5432"`** (host 5433 → container 5432) để không đụng PostgreSQL
+cục bộ thường đã chiếm 5432. Vì vậy `DATABASE_URL` phát triển mặc định dùng cổng **5433**.
+Nếu 5433 trùng dịch vụ khác, đổi ánh xạ và CSDL test sang cổng còn trống, ví dụ `5435`.
 
 ```
 postgresql://motcua:motcua@localhost:5433/motcua?schema=public
@@ -429,4 +430,23 @@ trong commit đó; ghi vào mục "Lỗi thật phát hiện" của báo cáo v�
 
 - Local giữ giới hạn hiện tại 5MB.
 - Vercel mặc định 4MB thông qua `MAX_UPLOAD_MB=4`; có thể đặt biến rõ ràng nhưng không vượt 4MB.
+
+### G6. Dịch vụ bên ngoài đã chốt cho tài liệu triển khai
+
+- Neon được khuyến nghị làm PostgreSQL serverless vì có chuỗi pooled cho runtime và chuỗi direct cho migration.
+- Cloudflare R2 được ưu tiên làm kho S3 riêng tư vì cung cấp endpoint S3 tương thích và quyền token giới hạn bucket.
+- Brevo được dùng làm ví dụ SMTP cho OTP vì có gói email thấp và hỗ trợ SMTP.
+- Chọn dịch vụ ngoài là quyết định vận hành; nhà trường có thể thay bằng PostgreSQL, S3-compatible storage hoặc SMTP do CNTT cung cấp.
+
+### G7. Gói Hobby
+
+- Tài liệu triển khai mô tả Hobby là gói cá nhân phi thương mại và người vận hành phải tự kiểm tra điều khoản hiện hành.
+- Không tự khẳng định mọi giới hạn miễn phí vì Vercel có thể thay đổi gói.
+- Được kiểm tra ngày 7/12/2026: cron Vercel theo tài liệu một lần/ngày cho cấu hình gói miễn phí.
+
+### G8. Cron và SLA
+
+- Cron chạy một lần/ngày lúc `20:00 UTC`, tương đương `03:00 giờ Việt Nam`.
+- Hobby không cần cron dày hơn; gói trả phí có thể đổi lịch nếu quy trình cần độ chính xác cao hơn.
+- Cron chỉ chạy được khi `CRON_SECRET` khớp bearer token.
 

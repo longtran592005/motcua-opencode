@@ -178,7 +178,7 @@ sinh viên; mỗi dòng có `xacNhanBoi` (rỗng mặc định) để người q
 
 - **Chưa merge** về nhánh phát triển chính — chờ quyết định của chủ dự án.
 - **Chưa cấu hình `GEMINI_API_KEY`** thật (xem §10.1 — hành động khi có khoá được liệt kê sẵn).
-- **Chưa chạy thật trên CSDL dev (5433)** — migration dev-apply có sẵn trong `docs/CHATBOT_HUONG_DAN.md` nhưng cần chủ dự án xác nhận thời điểm.
+- **Chưa chạy thật trên CSDL dev theo docker-compose.yml (m?c �?nh 5433)** — migration dev-apply có sẵn trong `docs/CHATBOT_HUONG_DAN.md` nhưng cần chủ dự án xác nhận thời điểm.
 
 ---
 

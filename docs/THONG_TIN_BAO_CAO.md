@@ -127,7 +127,7 @@ motcua-opencode/
 | Đọc tệp PDF trích xuất | pdf-parse | ^2.4.5 | Đọc nội dung biểu mẫu PDF phục vụ Chatbot RAG |
 | Khung kiểm thử BE | Vitest & Supertest | ^2.1.9 / ^7.3.1 | Kiểm thử đơn vị, kiểm thử tích hợp API và CSDL |
 | Công cụ Lint | Oxlint | ^1.81.0 | Linter Rust siêu nhanh cho frontend |
-| Ảo hoá môi trường | Docker & Docker Compose | Compose v2 | Chạy cụm CSDL dev (5433) và CSDL test (5434) |
+| Ảo hoá môi trường | Docker & Docker Compose | Compose v2 | Chạy cụm CSDL dev theo docker-compose.yml (m?c �?nh 5433) và CSDL test (5434) |
 
 ### 2.2. Lý do lựa chọn công nghệ và những thành phần cố ý không dùng
 *(Theo thiết kế chính thức tại docs/QUYET_DINH.md):*
@@ -242,7 +242,7 @@ flowchart LR
             ExpressNode["Node.js 24 + Express App (Port 8080)"]
         end
         subgraph DB_Container["PostgreSQL Dev Container"]
-            PG_Dev["PostgreSQL 16 Alpine (Port 5433:5432)"]
+            PG_Dev["PostgreSQL 16 Alpine (c?ng dev m?c �?nh 5433:5432)"]
         end
         subgraph DB_Test_Container["PostgreSQL Test Container"]
             PG_Test["PostgreSQL 16 Alpine (Port 5434:5432)"]
